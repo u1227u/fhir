@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TW EMR 電子處方箋系統 (Pro Version)</title>
+    <style>
+        :root {
+            --primary: #2563eb; --primary-hover: #1d4ed8;
+            --success: #059669; --success-hover: #047857;
+            --bg-color: #f8fafc; --card-bg: #ffffff;
+            --text-main: #1e293b; --text-muted: #64748b;
+            --border: #e2e8f0;
+        }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--bg-color); color: var(--text-main); margin: 0; padding: 20px; line-height: 1.5; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { color: var(--primary); margin-bottom: 5px; }
+        .container { max-width: 1200px; margin: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 800px) { .container { grid-template-columns: 1fr; } }
+        .card { background: var(--card-bg); padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06); border: 1px solid var(--border); }
+        .card h2 { margin-top: 0; border-bottom: 2px solid var(--primary); padding-bottom: 10px; font-size: 1.25rem; display: flex; align-items: center; gap: 8px; }
+        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group.full-width { grid-column: span 2; }
+        label { font-weight: 600; margin-bottom: 6px; font-size: 0.9rem; color: var(--text-main); }
+        input { padding: 10px; border: 1px solid var(--border); border-radius: 6px; outline: none; transition: border-color 0.2s; font-size: 0.95rem; }
+        input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        button { padding: 12px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.95rem; transition: all 0.2s; color: white; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        .btn-primary { background-color: var(--primary); width: 100%; margin-bottom: 15px; }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-success { background-color: var(--success); width: 100%; margin-bottom: 10px; }
+        .btn-success:hover { background-color: var(--success-hover); }
+        .log-container { background-color: #1e1e1e; border-radius: 8px; overflow: hidden; margin-top: 15px; }
+        .log-header { background-color: #2d2d2d; color: #e5e5e5; padding: 8px 12px; font-size: 0.85rem; font-weight: 600; border-bottom: 1px solid #404040; }
+        pre { color: #d4d4d4; padding: 15px; margin: 0; overflow-x: auto; max-height: 350px; font-family: "Fira Code", monospace; font-size: 0.85rem; white-space: pre-wrap; word-wrap: break-word; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid white; border-radius: 50%; width: 16px; height: 16px; animation: spin 1s linear infinite; display: none; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🏥 TW EMR 電子處方箋系統 (Pro)</h1>
+    <p style="color: var(--text-muted);">FHIR R4 | 支援 TW Core IG & TW EMR IG 規範實作</p>
+</div>
+
+<div class="container">
+    <div class="card">
+        <h2>📝 Actor: Creator (建立資料)</h2>
+        <div class="form-grid">
+            <div class="form-group">
+                <label>學號 (Patient Identifier)*</label>
+                <input type="text" id="studentId" value="B10900000" required>
+            </div>
+            <div class="form-group">
+                <label>病患姓名 (Patient Name)</label>
+                <input type="text" id="patientName" value="王小明">
+            </div>
+            <div class="form-group">
+                <label>醫師姓名 (Author Name)</label>
+                <input type="text" id="docName" value="林大衛醫師">
+            </div>
+            <div class="form-group">
+                <label>機構代碼 (Org Identifier)</label>
+                <input type="text" id="orgId" value="ORG999">
+            </div>
+            <div class="form-group full-width">
+                <label>處方藥品 (Medication)</label>
+                <input type="text" id="medName" value="Amoxicillin 500mg (抗生素)">
+            </div>
+        </div>
+        
+        <button class="btn-primary" onclick="createPrescription()" id="btn-create">
+            <span class="loader" id="loader-create"></span>
+            建立並上傳 Document Bundle
+        </button>
+
+        <div class="log-container">
+            <div class="log-header">Server Response & Builder Log</div>
+            <pre id="creator-log">等待操作...</pre>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>🔍 Actor: Consumer (查詢應用)</h2>
+        <div class="form-grid">
+            <div class="form-group full-width">
+                <label>查詢基準日 (Composition Date)</label>
+                <input type="date" id="searchDate">
+            </div>
+        </div>
+        
+        <button class="btn-success" onclick="searchQ1()" id="btn-q1">
+            <span class="loader" id="loader-q1"></span>
+            查詢一：學號 (OR) 姓名
+        </button>
+        <button class="btn-success" onclick="searchQ2()" id="btn-q2">
+            <span class="loader" id="loader-q2"></span>
+            查詢二：學號 (AND) 日期
+        </button>
+        <button class="btn-success" onclick="searchQ3()" id="btn-q3">
+            <span class="loader" id="loader-q3"></span>
+            查詢三：學號 (AND) [機構代碼 (OR) 醫師姓名]
+        </button>
+
+        <div class="log-container">
+            <div class="log-header">Search Results</div>
+            <pre id="consumer-log">等待查詢...</pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    const FHIR_SERVER = "https://hapi.fhir.tw/fhir";
+    
+    document.getElementById('searchDate').value = new Date().toISOString().split('T')[0];
+
+    // 🔴 終極修正：產生帶有 Resource Type 的絕對網址，讓 HAPI 解析器不會崩潰
+    function generateId(resourceType) { 
+        return `http://example.org/fhir/${resourceType}/${crypto.randomUUID()}`; 
+    }
+
+    function toggleLoader(btnId, loaderId, isLoading) {
+        document.getElementById(loaderId).style.display = isLoading ? 'inline-block' : 'none';
+        document.getElementById(btnId).disabled = isLoading;
+    }
+
+    async function createPrescription() {
+        toggleLoader('btn-create', 'loader-create', true);
+        const log = document.getElementById('creator-log');
+        log.innerText = "打包 TW EMR IG 規範 Bundle 中...";
+
+        const studentId = document.getElementById('studentId').value;
+        const patientName = document.getElementById('patientName').value;
+        const docName = document.getElementById('docName').value;
+        const orgId = document.getElementById('orgId').value;
+        const medName = document.getElementById('medName').value;
+        const today = new Date().toISOString().split('T')[0];
+
+        // 🔴 使用新的 ID 生成策略，強制帶入型態
+        const ids = { 
+            pat: generateId("Patient"), 
+            org: generateId("Organization"), 
+            pract: generateId("Practitioner"), 
+            enc: generateId("Encounter"), 
+            cond: generateId("Condition"), 
+            obs: generateId("Observation"), 
+            cov: generateId("Coverage"), 
+            med: generateId("Medication"), 
+            medReq: generateId("MedicationRequest"), 
+            comp: generateId("Composition") 
+        };
+
+        const bundle = {
+            "resourceType": "Bundle",
+            "type": "document",
+            "timestamp": new Date().toISOString(),
+            "entry": [
+                {
+                    "fullUrl": ids.comp,
+                    "resource": {
+                        "resourceType": "Composition",
+                        "meta": { "profile": ["https://twcore.mohw.gov.tw/ig/emr/StructureDefinition/Composition-EP"] },
+                        "status": "final",
+                        "type": { "coding": [{ "system": "http://loinc.org", "code": "57833-6" }] },
+                        "subject": { "reference": ids.pat }, 
+                        "date": today,
+                        "author": [{ "reference": ids.pract, "display": docName }], 
+                        "title": "台灣核心電子處方箋 (TW EMR)",
+                        "section": [{ "title": "處方用藥", "entry": [{ "reference": ids.medReq }] }]
+                    }
+                },
+                {
+                    "fullUrl": ids.pat,
+                    "resource": {
+                        "resourceType": "Patient",
+                        "meta": { "profile": ["https://twcore.mohw.gov.tw/ig/twcore/StructureDefinition/Patient-twcore"] },
+                        "extension": [{ 
+                            "url": "https://twcore.mohw.gov.tw/ig/twcore/StructureDefinition/person-age", 
+                            "valueAge": { "value": 22, "unit": "years", "system": "http://unitsofmeasure.org", "code": "a" } 
+                        }],
+                        "identifier": [{ "system": "http://example.org/studentId", "value": studentId }],
+                        "name": [{ "text": patientName }],
+                        "managingOrganization": { "reference": ids.org } 
+                    }
+                },
+                {
+                    "fullUrl": ids.org,
+                    "resource": { "resourceType": "Organization", "identifier": [{ "system": "http://example.org/org", "value": orgId }], "name": "TW EMR 示範醫院" }
+                },
+                {
+                    "fullUrl": ids.pract,
+                    "resource": { "resourceType": "Practitioner", "name": [{ "text": docName }] }
+                },
+                {
+                    "fullUrl": ids.enc,
+                    "resource": { "resourceType": "Encounter", "status": "finished", "class": { "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode", "code": "AMB" }, "subject": { "reference": ids.pat } }
+                },
+                {
+                    "fullUrl": ids.cond,
+                    "resource": { "resourceType": "Condition", "clinicalStatus": { "coding": [{ "system": "http://terminology.hl7.org/CodeSystem/condition-clinical", "code": "active" }] }, "subject": { "reference": ids.pat }, "code": { "text": "急性呼吸道感染" } }
+                },
+                {
+                    "fullUrl": ids.obs,
+                    "resource": { "resourceType": "Observation", "status": "final", "code": { "coding": [{ "system": "http://loinc.org", "code": "8302-2", "display": "Body height" }] }, "subject": { "reference": ids.pat }, "valueQuantity": { "value": 170, "unit": "cm" } }
+                },
+                {
+                    "fullUrl": ids.cov,
+                    "resource": { "resourceType": "Coverage", "status": "active", "beneficiary": { "reference": ids.pat }, "payor": [{ "reference": ids.org }] }
+                },
+                {
+                    "fullUrl": ids.med,
+                    "resource": { "resourceType": "Medication", "code": { "text": medName } }
+                },
+                {
+                    "fullUrl": ids.medReq,
+                    "resource": { "resourceType": "MedicationRequest", "status": "active", "intent": "order", "medicationReference": { "reference": ids.med }, "subject": { "reference": ids.pat }, "encounter": { "reference": ids.enc }, "requester": { "reference": ids.pract } }
+                }
+            ]
+        };
+
+        try {
+            const response = await fetch(`${FHIR_SERVER}/Bundle`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/fhir+json' },
+                body: JSON.stringify(bundle)
+            });
+            const result = await response.json();
+            
+            if (!response.ok) {
+                log.innerText = `❌ [伺服器拒絕] HTTP 狀態碼: ${response.status}\n\n` + JSON.stringify(result, null, 2);
+                return;
+            }
+
+            log.innerText = `✅ [成功] 伺服器已接收 Document Bundle!\nID: ${result.id}\n\n` + JSON.stringify(result, null, 2);
+        } catch (error) {
+            log.innerText = `❌ [網路錯誤] ${error.message}`;
+        } finally {
+            toggleLoader('btn-create', 'loader-create', false);
+        }
+    }
+
+    async function fetchAndMerge(queries) {
+        const fetchPromises = queries.map(q => fetch(`${FHIR_SERVER}/${q}`).then(res => res.json()));
+        const results = await Promise.all(fetchPromises);
+        let mergedEntries = [];
+        let seenIds = new Set();
+        results.forEach(bundle => {
+            if (bundle.entry && bundle.entry.length > 0) {
+                bundle.entry.forEach(e => {
+                    if (e.resource && !seenIds.has(e.resource.id)) {
+                        seenIds.add(e.resource.id);
+                        mergedEntries.push(e);
+                    }
+                });
+            }
+        });
+        return { resourceType: "Bundle", type: "searchset", total: mergedEntries.length, entry: mergedEntries };
+    }
+
+    function renderOutput(data, title) {
+        let output = `[${title}]\n總計找到: ${data.total} 筆獨立處方箋\n`;
+        if (data.total > 0) {
+            output += `----------------------------------------\n`;
+            data.entry.forEach((e, i) => {
+                const r = e.resource;
+                const author = r.author ? r.author[0].display : "未知醫師";
+                output += `#${i+1} | Bundle ID: ${r.id} | 日期: ${r.date} | 醫師: ${author}\n`;
+            });
+        }
+        output += `\n` + JSON.stringify(data, null, 2);
+        document.getElementById('consumer-log').innerText = output;
+    }
+
+    async function searchQ1() {
+        toggleLoader('btn-q1', 'loader-q1', true);
+        const sid = document.getElementById('studentId').value;
+        const name = document.getElementById('patientName').value;
+        const queries = [`Bundle?composition.patient.identifier=${sid}`, `Bundle?composition.patient.name=${name}`];
+        try { const mergedResult = await fetchAndMerge(queries); renderOutput(mergedResult, "查詢一結果：學號 OR 姓名 (聯集)"); } 
+        catch (err) { document.getElementById('consumer-log').innerText = `❌ 錯誤: ${err.message}`; } 
+        finally { toggleLoader('btn-q1', 'loader-q1', false); }
+    }
+
+    async function searchQ2() {
+        toggleLoader('btn-q2', 'loader-q2', true);
+        const sid = document.getElementById('studentId').value;
+        const date = document.getElementById('searchDate').value;
+        try {
+            const res = await fetch(`${FHIR_SERVER}/Bundle?composition.patient.identifier=${sid}&composition.date=${date}`);
+            const data = await res.json();
+            renderOutput(data, "查詢二結果：學號 AND 日期 (交集)");
+        } 
+        catch (err) { document.getElementById('consumer-log').innerText = `❌ 錯誤: ${err.message}`; } 
+        finally { toggleLoader('btn-q2', 'loader-q2', false); }
+    }
+
+    async function searchQ3() {
+        toggleLoader('btn-q3', 'loader-q3', true);
+        const sid = document.getElementById('studentId').value;
+        const orgId = document.getElementById('orgId').value;
+        const docName = document.getElementById('docName').value;
+        const queries = [
+            `Bundle?composition.patient.identifier=${sid}&composition.patient.organization.identifier=${orgId}`,
+            `Bundle?composition.patient.identifier=${sid}&composition.author.name=${docName}`
+        ];
+        try { const mergedResult = await fetchAndMerge(queries); renderOutput(mergedResult, "查詢三結果：學號 AND (組織代碼 OR 醫師姓名)"); } 
+        catch (err) { document.getElementById('consumer-log').innerText = `❌ 錯誤: ${err.message}`; } 
+        finally { toggleLoader('btn-q3', 'loader-q3', false); }
+    }
+</script>
+</body>
+</html>
